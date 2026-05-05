@@ -1,73 +1,83 @@
-# React + TypeScript + Vite
+# Ops Dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + TypeScript + Vite web app for coordinators and admins to manage missions, pilots, and live operations.
 
-Currently, two official plugins are available:
+## What It Does
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+The ops dashboard is the primary browser-based control surface for the Uber for Pilot platform. It connects to the FastAPI backend and provides:
 
-## React Compiler
+| Page | Route | Description |
+|---|---|---|
+| Login | `/login` | Auth.js-based login |
+| Dashboard | `/` | KPI summary, recent missions, quick actions |
+| Live Map | `/map` | Real-time pilot locations via WebSocket |
+| Mission Board | `/missions` | Kanban/list view of all missions by status |
+| New Mission | `/missions/new` | Create and brief a new mission |
+| Mission Detail | `/missions/:id` | Full mission view: dispatch, travel estimate, weather check, hotel recs, incident log, audit trail |
+| Pilots | `/pilots` | Pilot roster, verification status, cert expiry |
+| Pilot Detail | `/pilots/:id` | Individual pilot profile and drone list |
+| Compliance | `/compliance` | Expiring certifications and admin review queue |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Stack
 
-## Expanding the ESLint configuration
+- **React 18** with TypeScript
+- **Vite** for dev server and bundler
+- **React Router v6** for client-side routing
+- **Tailwind CSS** for styling
+- **Axios / fetch** for API calls to the FastAPI backend
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Prerequisites
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- Node.js 20+ or Bun 1.x
+- pnpm (or npm/yarn)
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## Running Locally
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+cd admin/ops-dashboard
+pnpm install
+
+# Configure the backend URL (see below)
+cp .env.example .env.local   # if it exists, otherwise create manually
+
+pnpm dev        # http://localhost:5173
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+### Configuration
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Create a `.env.local` file (or set env vars) before running:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| Variable | Default | Description |
+|---|---|---|
+| `VITE_API_URL` | `http://localhost:8000` | Base URL of the FastAPI backend |
+
+Example:
+
+```bash
+VITE_API_URL=http://localhost:8000
+```
+
+The backend must be running and accessible at that URL. Use `make dev` from the repo root to start all services together.
+
+## Building for Production
+
+```bash
+pnpm build     # outputs to dist/
+pnpm preview   # serve the production build locally
+```
+
+## Docker
+
+The ops dashboard is included in `docker-compose.yml` as the `dashboard` service. It builds from `admin/ops-dashboard/Dockerfile`, proxies the Vite build through nginx, and is exposed on port 3000.
+
+```bash
+# from repo root
+docker build -t uber-for-pilot-dashboard:local ./admin/ops-dashboard
+docker run -p 3000:80 uber-for-pilot-dashboard:local
+```
+
+## Linting
+
+```bash
+pnpm lint      # ESLint
 ```
