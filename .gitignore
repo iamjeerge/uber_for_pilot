@@ -1,47 +1,45 @@
-# Python
-__pycache__/
-*.py[cod]
-*.pyo
-*.egg
-*.egg-info/
-dist/
-build/
-.eggs/
-*.so
-.venv/
-venv/
-.env
-!.env.example
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# Testing
-.pytest_cache/
-.coverage
-coverage.xml
-htmlcov/
-.mypy_cache/
-.ruff_cache/
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
 
-# Node
-node_modules/
-dist/
-.next/
+# testing
+/coverage
 
-# Docker
-.docker/
+# next.js
+/.next/
+/out/
 
-# OS
+# production
+/build
+
+# misc
 .DS_Store
-*.swp
-*.swo
-Thumbs.db
-
-# IDE
-.vscode/
-.idea/
-*.iml
-
-# Secrets
 *.pem
-*.key
-*.p12
-secrets/
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env
+.env.local
+.env.*.local
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+/src/generated/prisma
