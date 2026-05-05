@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -62,6 +62,11 @@ class Mission(Base):
         Enum(MissionStatus), nullable=False, default=MissionStatus.DRAFT
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Phase 5 – matching fields
+    required_certifications: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    required_capabilities: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    override_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -72,6 +77,8 @@ class Mission(Base):
     drone: Mapped["Drone | None"] = relationship(back_populates="missions", foreign_keys=[drone_id])  # noqa: F821
     assets: Mapped[list["MissionAsset"]] = relationship(back_populates="mission", cascade="all, delete-orphan")
     status_log: Mapped[list["MissionStatusLog"]] = relationship(back_populates="mission", cascade="all, delete-orphan")
+    audit_logs: Mapped[list["AuditLog"]] = relationship(back_populates="mission", cascade="all, delete-orphan")
+    incidents: Mapped[list["Incident"]] = relationship(back_populates="mission", cascade="all, delete-orphan")
 
 
 class MissionAsset(Base):
@@ -102,3 +109,36 @@ class MissionStatusLog(Base):
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     mission: Mapped["Mission"] = relationship(back_populates="status_log")
+
+
+class AuditLog(Base):
+    """Immutable decision log for dispatch algorithm and coordinator actions (Phase 5)."""
+    __tablename__ = "audit_logs"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    mission_id: Mapped[str] = mapped_column(String, ForeignKey("missions.id"), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    actor_id: Mapped[str | None] = mapped_column(String, ForeignKey("users.id"), nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    mission: Mapped["Mission"] = relationship(back_populates="audit_logs")
+
+
+class Incident(Base):
+    """Safety incidents and near-misses reported during a mission."""
+    __tablename__ = "incidents"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    mission_id: Mapped[str] = mapped_column(String, ForeignKey("missions.id"), nullable=False)
+    reported_by_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), nullable=False)
+    severity: Mapped[str] = mapped_column(String(50), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(50), nullable=False, default="open")
+    admin_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    mission: Mapped["Mission"] = relationship(back_populates="incidents")

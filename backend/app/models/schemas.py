@@ -6,7 +6,7 @@ from typing import Any, Generic, TypeVar
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.models.mission import AssetType, MissionStatus, MissionType
-from app.models.pilot import CertTypeEnum
+from app.models.pilot import CertTypeEnum, PilotStatusEnum
 from app.models.user import RoleEnum
 
 T = TypeVar("T")
@@ -83,6 +83,11 @@ class PilotProfileOut(BaseModel):
     home_latitude: float | None
     home_longitude: float | None
     is_verified: bool
+    status: PilotStatusEnum = PilotStatusEnum.AVAILABLE
+    availability_windows: list[dict] = []
+    drone_capabilities: list[str] = []
+    rating: float = 5.0
+    total_missions: int = 0
     created_at: datetime
     user: UserOut | None = None
 
@@ -100,6 +105,7 @@ class DroneCreate(BaseModel):
     max_flight_time_min: int | None = None
     max_range_km: float | None = None
     camera_type: str | None = None
+    capabilities: list[str] = []
 
 
 class DroneOut(BaseModel):
@@ -113,6 +119,7 @@ class DroneOut(BaseModel):
     max_flight_time_min: int | None
     max_range_km: float | None
     camera_type: str | None
+    capabilities: list[str] = []
     is_active: bool
     created_at: datetime
 
@@ -166,6 +173,8 @@ class MissionCreate(BaseModel):
     notes: str | None = None
     pilot_id: str | None = None
     drone_id: str | None = None
+    required_certifications: list[str] = []
+    required_capabilities: list[str] = []
 
 
 class MissionUpdate(BaseModel):
@@ -202,6 +211,10 @@ class MissionOut(BaseModel):
     estimated_duration_min: int | None
     status: MissionStatus
     notes: str | None
+    required_certifications: list[str] = []
+    required_capabilities: list[str] = []
+    dispatched_at: datetime | None = None
+    override_reason: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -224,3 +237,161 @@ class MissionAssetOut(BaseModel):
 class DownloadURLResponse(BaseModel):
     url: str
     expires_in_seconds: int = 3600
+
+
+# ── Phase 4 – Pilot Location Tracking ────────────────────────────────────────
+
+class PilotLocationPing(BaseModel):
+    latitude: float
+    longitude: float
+    accuracy: float | None = None
+    speed: float | None = None
+    heading: float | None = None
+    battery: int | None = None
+
+
+class NearbyPilotResult(BaseModel):
+    pilot_id: str
+    distance_km: float
+    latitude: float
+    longitude: float
+
+
+class NearbyPilotsResponse(BaseModel):
+    pilots: list[NearbyPilotResult]
+    search_lat: float
+    search_lng: float
+    radius_km: float
+
+
+# ── Phase 5 – Nearest Pilot Matching ─────────────────────────────────────────
+
+class PilotMatchResult(BaseModel):
+    pilot_id: str
+    pilot_name: str
+    distance_km: float
+    certifications: list[str]
+    drone_capabilities: list[str]
+    is_eligible: bool
+    eligibility_reason: str
+
+
+class FindNearestPilotResponse(BaseModel):
+    mission_id: str
+    ranked_pilots: list[PilotMatchResult]
+    search_radius_km: float
+    algorithm_inputs: dict[str, Any]
+
+
+class DispatchResponse(BaseModel):
+    mission_id: str
+    assigned_pilot_id: str
+    assigned_pilot_name: str
+    distance_km: float
+    selection_reason: str
+
+
+class AssignPilotRequest(BaseModel):
+    pilot_id: str
+    override_reason: str = Field(min_length=5)
+
+
+# ── Phase 6 – Travel Cost Calculation ────────────────────────────────────────
+
+class TravelCostBreakdown(BaseModel):
+    distance_km: float
+    drive_time_min: float
+    mileage_cost_usd: float
+    per_diem_usd: float
+
+
+class TravelEstimateResponse(BaseModel):
+    pilot_id: str
+    mission_id: str
+    distance_km: float
+    drive_time_min: float
+    mileage_cost_usd: float
+    per_diem_usd: float
+    total_cost_usd: float
+    breakdown: TravelCostBreakdown
+
+
+# ── Phase 7 – Hotel Recommendations ──────────────────────────────────────────
+
+class HotelRecommendation(BaseModel):
+    name: str
+    address: str
+    distance_to_site_km: float
+    estimated_price_range: str
+    lat: float | None = None
+    lon: float | None = None
+    source: str = "osm"
+
+
+class HotelRecommendationsResponse(BaseModel):
+    mission_id: str
+    hotels: list[HotelRecommendation]
+    search_lat: float
+    search_lon: float
+    radius_km: float
+    cached: bool = False
+
+
+# ── Additional Features ───────────────────────────────────────────────────────
+
+class WeatherCheckResponse(BaseModel):
+    mission_id: str
+    temperature_c: float | None = None
+    wind_speed_ms: float | None = None
+    precipitation_mm: float | None = None
+    visibility_m: float | None = None
+    weather_description: str | None = None
+    suitability_score: float
+    recommendation: str
+    reasons: list[str]
+
+
+class IncidentCreate(BaseModel):
+    severity: str = Field(pattern="^(low|medium|high|critical)$")
+    description: str = Field(min_length=10)
+
+
+class IncidentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    mission_id: str
+    reported_by_id: str
+    severity: str
+    description: str
+    status: str
+    admin_notes: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class IncidentAdminUpdate(BaseModel):
+    status: str = Field(pattern="^(open|under_review|resolved)$")
+    admin_notes: str | None = None
+
+
+class AvailabilityWindow(BaseModel):
+    day_of_week: int = Field(ge=0, le=6)
+    start_hour: int = Field(ge=0, le=23)
+    end_hour: int = Field(ge=0, le=23)
+
+
+class PilotAvailabilityUpdate(BaseModel):
+    availability_windows: list[AvailabilityWindow]
+    status: PilotStatusEnum | None = None
+
+
+class AuditLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    mission_id: str
+    event_type: str
+    actor_id: str | None
+    details: dict[str, Any]
+    created_at: datetime

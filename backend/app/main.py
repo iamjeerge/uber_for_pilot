@@ -10,7 +10,7 @@ from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from app.core.config import settings
 from app.core.geo import close_redis, get_redis
 from app.core.logging import configure_logging
-from app.routers import auth, certifications, missions, pilots
+from app.routers import auth, certifications, missions, pilots, websocket
 
 configure_logging()
 
@@ -55,6 +55,7 @@ app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(pilots.router, prefix=API_PREFIX)
 app.include_router(certifications.router, prefix=API_PREFIX)
 app.include_router(missions.router, prefix=API_PREFIX)
+app.include_router(websocket.router, prefix=API_PREFIX)
 
 
 @app.get(f"{API_PREFIX}/health", tags=["health"])

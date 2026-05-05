@@ -1,12 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import coordinator_or_admin, get_current_user
+from app.core.geo import find_pilots_within_radius, get_redis, set_pilot_location
 from app.db.session import get_db
 from app.models.schemas import (
     APIResponse,
     DroneCreate,
     DroneOut,
+    NearbyPilotsResponse,
+    NearbyPilotResult,
+    PilotAvailabilityUpdate,
+    PilotLocationPing,
     PilotProfileCreate,
     PilotProfileOut,
     PilotProfileUpdate,
@@ -14,6 +21,7 @@ from app.models.schemas import (
 )
 from app.models.user import RoleEnum, User
 from app.services import pilot_service
+from app.core.config import settings
 
 router = APIRouter(prefix="/pilots", tags=["pilots"])
 
@@ -127,3 +135,87 @@ async def list_drones(
 ):
     drones = await pilot_service.list_drones(db, pilot_id)
     return APIResponse(data=[DroneOut.model_validate(d) for d in drones])
+
+
+# ── Phase 4 – Pilot Location Tracking ────────────────────────────────────────
+
+@router.post("/location", response_model=APIResponse[dict], status_code=status.HTTP_200_OK)
+async def update_location(
+    body: PilotLocationPing,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Pilot mobile app sends GPS ping → stored in Redis GEO with TTL."""
+    profile = await pilot_service.get_pilot_by_user_id(db, current_user.id)
+    if not profile:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pilot profile not found")
+
+    await set_pilot_location(profile.id, body.longitude, body.latitude)
+
+    # Persist extended metadata alongside the GEO entry
+    r = await get_redis()
+    meta_key = f"pilot:meta:{profile.id}"
+    meta = {
+        "pilot_id": profile.id,
+        "latitude": body.latitude,
+        "longitude": body.longitude,
+        "accuracy": body.accuracy,
+        "speed": body.speed,
+        "heading": body.heading,
+        "battery": body.battery,
+    }
+    await r.setex(meta_key, settings.LOCATION_TTL_SECONDS, json.dumps(meta))
+
+    # Broadcast to WS subscribers
+    from app.routers.websocket import broadcaster
+    import asyncio
+    from datetime import datetime, timezone
+    await broadcaster.broadcast({**meta, "timestamp": datetime.now(timezone.utc).isoformat()})
+
+    return APIResponse(data={"status": "location updated", "pilot_id": profile.id})
+
+
+@router.get("/nearby", response_model=APIResponse[NearbyPilotsResponse])
+async def nearby_pilots(
+    lat: float = Query(...),
+    lng: float = Query(...),
+    radius_km: float = Query(default=50.0),
+    _: User = Depends(coordinator_or_admin),
+):
+    """Return pilots within radius_km of (lat, lng) from Redis GEO."""
+    results = await find_pilots_within_radius(longitude=lng, latitude=lat, radius_km=radius_km)
+    pilots = [
+        NearbyPilotResult(
+            pilot_id=r["pilot_id"],
+            distance_km=r["distance_km"],
+            latitude=r["latitude"],
+            longitude=r["longitude"],
+        )
+        for r in results
+    ]
+    return APIResponse(
+        data=NearbyPilotsResponse(pilots=pilots, search_lat=lat, search_lng=lng, radius_km=radius_km)
+    )
+
+
+# ── Additional – Availability Calendar ───────────────────────────────────────
+
+@router.put("/{pilot_id}/availability", response_model=APIResponse[PilotProfileOut])
+async def update_availability(
+    pilot_id: str,
+    body: PilotAvailabilityUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Pilot sets available windows; Phase 5 matching respects this."""
+    profile = await pilot_service.get_pilot_by_id(db, pilot_id)
+    if not profile:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pilot not found")
+    if profile.user_id != current_user.id and current_user.role not in (RoleEnum.COORDINATOR, RoleEnum.ADMIN):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+
+    profile.availability_windows = [w.model_dump() for w in body.availability_windows]
+    if body.status is not None:
+        profile.status = body.status
+    await db.commit()
+    return APIResponse(data=PilotProfileOut.model_validate(profile))
