@@ -10,10 +10,13 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Import your models' Base here so Alembic can detect schema changes
-# from app.db.base import Base
-# target_metadata = Base.metadata
-target_metadata = None
+# Import all models so Alembic detects schema changes
+from app.db.session import Base  # noqa: F401
+import app.models.user  # noqa: F401
+import app.models.pilot  # noqa: F401
+import app.models.mission  # noqa: F401
+
+target_metadata = Base.metadata
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 # Alembic requires a sync-compatible URL for offline mode
