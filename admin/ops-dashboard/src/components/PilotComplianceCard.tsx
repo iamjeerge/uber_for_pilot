@@ -1,7 +1,7 @@
 import { CheckCircle, Clock, XCircle, AlertTriangle } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent } from '@/components/ui/Card'
-import { formatDate, daysUntil } from '@/lib/utils'
+import { daysUntil } from '@/lib/utils'
 import type { Pilot } from '@/types'
 
 interface Props {
